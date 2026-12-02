@@ -21,8 +21,8 @@ MODEL = os.getenv(
 
 class RAGPipeline:
 
-    def __init__(self):
-        self.search_engine = SemanticSearch()
+    def __init__(self, search_engine=None):
+        self.search_engine = search_engine or SemanticSearch()
 
     def retrieve(self, question, top_k=5):
         return self.search_engine.search(

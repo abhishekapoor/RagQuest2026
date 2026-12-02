@@ -1,5 +1,30 @@
-.venv/
-__pycache__/
+
+# Environment variables
 .env
-*.pyc
-storage/
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ChromaDB and databases
+chroma_db/
+**/chroma_db/
+*.db
+*.sqlite
+*.sqlite3
+
+# Dataset and private files
+data/
+**/mwi_dataset/
+
+# Frontend
+node_modules/
+frontend/dist/
+
+# Generated files
+*.log
+evaluation_results/
