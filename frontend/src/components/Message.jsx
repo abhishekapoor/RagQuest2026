@@ -1,6 +1,13 @@
 
 import { useState } from "react";
-import { User, BrainCircuit, FileText, X } from "lucide-react";
+import {
+  User,
+  BrainCircuit,
+  FileText,
+  X,
+  ExternalLink
+} from "lucide-react";
+
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import EvidencePanel from "./EvidencePanel";
@@ -12,55 +19,84 @@ function Message({ message }) {
   const documents = Array.isArray(message.result?.documents)
     ? message.result.documents.filter(
         (doc) => doc && typeof doc === "object"
-        )
+      )
     : [];
-
-  // Convert document citations into clickable Markdown links.
-  const formattedContent = isUser
-    ? message.content
-    : message.content.replace(
-        /\[DOC:\s*([^\]]+)\]/g,
-        (_, citation) =>
-          `[${citation}](#citation-${encodeURIComponent(citation.trim())})`
-      );
 
   const normalizeCitation = (citation) => {
     if (typeof citation !== "string") return "";
 
     return citation
-        .replace(/^\[DOC:\s*/i, "")
-        .replace(/\]$/, "")
-        .trim();
-    };
+      .replace(/^\[DOC:\s*/i, "")
+      .replace(/\]$/, "")
+      .trim();
+  };
 
-    const selectedDocument = documents.find(
+  const selectedDocument = documents.find(
     (doc) =>
-        doc &&
-        normalizeCitation(doc.citation) !== "" &&
-        normalizeCitation(doc.citation) ===
-        normalizeCitation(selectedCitation)
-    );
+      normalizeCitation(doc.citation) ===
+      normalizeCitation(selectedCitation)
+  );
+
+  const getPdfUrl = (citation) => {
+    const normalized = normalizeCitation(citation);
+    const match = normalized.match(/^(.*?)#p(\d+)$/);
+
+    if (!match) return null;
+
+    const [, filename, page] = match;
+
+    return `http://127.0.0.1:8000/api/documents/${encodeURIComponent(
+      filename
+    )}#page=${page}`;
+  };
+
+  const openPdf = (citation) => {
+    const url = getPdfUrl(citation);
+
+    if (!url) {
+      console.error("Invalid document citation:", citation);
+      return;
+    }
+
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const formattedContent = isUser
+    ? message.content
+    : (message.content || "").replace(
+        /\[DOC:\s*([^\]]+)\]/g,
+        (_, citation) =>
+          `[${citation}](#citation-${encodeURIComponent(
+            citation.trim()
+          )})`
+      );
 
   return (
-    <div className={`flex gap-4 mb-6 ${
-      isUser ? "justify-end" : "justify-start"
-    }`}>
+    <div
+      className={`flex gap-4 mb-6 ${
+        isUser ? "justify-end" : "justify-start"
+      }`}
+    >
       {!isUser && (
         <div className="w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center shrink-0">
           <BrainCircuit size={20} />
         </div>
       )}
 
-      <div className={`max-w-[85%] rounded-2xl px-5 py-4 ${
-        isUser
-          ? "bg-blue-600 text-white"
-          : "bg-gray-800 text-gray-100"
-      }`}>
+      <div
+        className={`max-w-[85%] min-w-0 rounded-2xl px-5 py-4 ${
+          isUser
+            ? "bg-blue-600 text-white"
+            : "bg-gray-800 text-gray-100"
+        }`}
+      >
+        {/* Message header */}
         <div className="flex items-center gap-2 mb-3 text-xs opacity-70">
           {isUser ? <User size={14} /> : <BrainCircuit size={14} />}
           {isUser ? "You" : "RagQuest"}
         </div>
 
+        {/* Markdown content */}
         <div className="
           space-y-3 leading-7
           [&_h1]:text-xl [&_h1]:font-bold
@@ -81,54 +117,45 @@ function Message({ message }) {
             components={{
               a: ({ href, children }) => {
                 if (href?.startsWith("#citation-")) {
-                    const citation = decodeURIComponent(
+                  const citation = decodeURIComponent(
                     href.substring("#citation-".length)
-                    );
+                  );
 
-                    return (
+                  return (
                     <button
-                        type="button"
-                        onClick={() => {
-                        const citation = decodeURIComponent(
-                            href.substring("#citation-".length)
-                        );
-
-                        const match = citation.match(/^(.*?)#p(\d+)$/);
-
-                        if (!match) {
-                            console.error("Invalid document citation:", citation);
-                            return;
-                        }
-
-                        const [, filename, page] = match;
-
-                        const pdfUrl =
-                            `http://127.0.0.1:8000/api/documents/${encodeURIComponent(filename)}#page=${page}`;
-
-                        window.open(pdfUrl, "_blank", "noopener,noreferrer");
-                        }}
-                        className="inline text-blue-400 underline underline-offset-2 hover:text-blue-300 cursor-pointer"
+                      type="button"
+                      onClick={() => {
+                        setSelectedCitation(citation);
+                        openPdf(citation);
+                      }}
+                      className="inline text-blue-400 underline underline-offset-2 hover:text-blue-300 cursor-pointer"
                     >
-                        {children}
+                      {children}
                     </button>
-                    );
+                  );
                 }
 
                 return (
-                    <a href={href} className="text-blue-400 underline">
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-400 underline"
+                  >
                     {children}
-                    </a>
+                  </a>
                 );
-                }
+              }
             }}
           >
             {formattedContent}
           </ReactMarkdown>
         </div>
 
-        {/* Selected document source */}
+        {/* Selected document preview */}
         {selectedCitation && (
           <div className="mt-4 p-4 rounded-xl bg-gray-950 border border-blue-500/40">
+
             <div className="flex items-center justify-between gap-3 mb-3">
               <div className="flex items-center gap-2 text-blue-300 text-sm font-medium">
                 <FileText size={17} />
@@ -145,21 +172,32 @@ function Message({ message }) {
             </div>
 
             <p className="text-sm text-purple-300 mb-3 break-all">
-              {selectedCitation}
+              {normalizeCitation(selectedCitation)}
             </p>
 
             {selectedDocument ? (
-              <p className="text-sm text-gray-300 whitespace-pre-wrap leading-6">
-                {selectedDocument.text}
-              </p>
+              <div className="max-h-72 overflow-y-auto">
+                <p className="text-sm text-gray-300 whitespace-pre-wrap leading-6">
+                  {selectedDocument.text}
+                </p>
+              </div>
             ) : (
               <p className="text-sm text-yellow-400">
                 This citation was not included in the retrieved document evidence for this answer.
               </p>
             )}
+
+            <button
+              onClick={() => openPdf(selectedCitation)}
+              className="mt-4 flex items-center gap-2 text-sm text-blue-400 hover:text-blue-300"
+            >
+              <ExternalLink size={15} />
+              Open original PDF
+            </button>
           </div>
         )}
 
+        {/* Evidence panel */}
         {!isUser && message.result && (
           <EvidencePanel result={message.result} />
         )}

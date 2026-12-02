@@ -5,16 +5,47 @@ import {
   FileText,
   ChevronDown,
   Code,
-  Layers
+  Layers,
+  Copy,
+  Check
 } from "lucide-react";
 
 function EvidencePanel({ result }) {
   const [showSQL, setShowSQL] = useState(false);
   const [showDocuments, setShowDocuments] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   if (!result) return null;
 
   const { route, sql, documents = [] } = result;
+
+  const copySQL = async () => {
+    if (!sql?.query) return;
+
+    try {
+      await navigator.clipboard.writeText(sql.query);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch (error) {
+      console.error("Could not copy SQL:", error);
+    }
+  };
+
+  const formatValue = (value) => {
+    if (value === null || value === undefined) {
+      return <span className="text-gray-500 italic">NULL</span>;
+    }
+
+    if (typeof value === "boolean") {
+      return value ? "True" : "False";
+    }
+
+    if (typeof value === "object") {
+      return JSON.stringify(value);
+    }
+
+    return String(value);
+  };
 
   return (
     <div className="mt-4 border border-gray-700 rounded-xl overflow-hidden">
@@ -48,38 +79,93 @@ function EvidencePanel({ result }) {
 
             <ChevronDown
               size={18}
-              className={`transition-transform ${showSQL ? "rotate-180" : ""}`}
+              className={`transition-transform ${
+                showSQL ? "rotate-180" : ""
+              }`}
             />
           </button>
 
           {showSQL && (
             <div className="p-4 bg-gray-950">
-              <div className="flex items-center gap-2 mb-3 text-xs text-gray-400">
-                <Code size={14} />
-                Generated SQL
+
+              {/* Generated SQL */}
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2 text-xs text-gray-400">
+                  <Code size={14} />
+                  Generated SQL
+                </div>
+
+                <button
+                  onClick={copySQL}
+                  className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-white"
+                >
+                  {copied ? <Check size={14} /> : <Copy size={14} />}
+                  {copied ? "Copied" : "Copy SQL"}
+                </button>
               </div>
 
-              <pre className="text-xs text-green-300 whitespace-pre-wrap overflow-x-auto">
+              <pre className="text-xs text-green-300 whitespace-pre-wrap overflow-x-auto bg-gray-900 p-3 rounded-lg border border-gray-800">
                 {sql.query}
               </pre>
 
-              <div className="mt-4 text-xs text-gray-400">
-                Matching records: {sql.row_count}
+              {/* Result summary */}
+              <div className="flex flex-wrap items-center justify-between gap-2 mt-4 mb-3">
+                <span className="text-xs text-gray-400">
+                  Query Results
+                </span>
+
+                <span className="text-xs text-green-400">
+                  {sql.row_count} records found
+                </span>
               </div>
 
-              <details className="mt-3">
-                <summary className="text-sm text-blue-400 cursor-pointer">
-                  View database records
-                </summary>
+              {/* Results table */}
+              {Array.isArray(sql.records) && sql.records.length > 0 ? (
+                <div className="overflow-x-auto rounded-lg border border-gray-800">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-gray-800 text-gray-300">
+                      <tr>
+                        {Object.keys(sql.records[0]).map((column) => (
+                          <th
+                            key={column}
+                            className="px-4 py-3 font-semibold whitespace-nowrap"
+                          >
+                            {column}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
 
-                <pre className="mt-3 text-xs text-gray-300 whitespace-pre-wrap overflow-x-auto">
-                  {JSON.stringify(sql.records, null, 2)}
-                </pre>
-              </details>
+                    <tbody className="divide-y divide-gray-800">
+                      {sql.records.map((record, index) => (
+                        <tr
+                          key={index}
+                          className="hover:bg-gray-800/50"
+                        >
+                          {Object.keys(sql.records[0]).map((column) => (
+                            <td
+                              key={column}
+                              className="px-4 py-3 text-gray-300 whitespace-nowrap max-w-xs"
+                            >
+                              <div className="truncate" title={String(record[column] ?? "NULL")}>
+                                {formatValue(record[column])}
+                              </div>
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="text-center py-6 text-sm text-gray-500">
+                  No matching records found.
+                </div>
+              )}
 
               {sql.truncated && (
                 <p className="mt-3 text-xs text-yellow-400">
-                  Results were truncated.
+                  Results were truncated. Only the available records are displayed.
                 </p>
               )}
             </div>
@@ -104,7 +190,9 @@ function EvidencePanel({ result }) {
 
             <ChevronDown
               size={18}
-              className={`transition-transform ${showDocuments ? "rotate-180" : ""}`}
+              className={`transition-transform ${
+                showDocuments ? "rotate-180" : ""
+              }`}
             />
           </button>
 
@@ -132,7 +220,6 @@ function EvidencePanel({ result }) {
           )}
         </div>
       )}
-
     </div>
   );
 }
