@@ -1,4 +1,3 @@
-
 from app.retrieval.query_router import QueryRouter
 from app.retrieval.gemini_sql import ask_database
 from app.retrieval.rag_pipeline import RAGPipeline
@@ -116,28 +115,9 @@ class HybridPipeline:
         context = "\n\n".join(evidence)
 
         prompt = f"""
-You are an enterprise assistant for
-Media Wave Interactive Pvt. Ltd.
-
-Answer the user's question using the evidence below.
-
-RULES:
-1. Do not invent facts.
-2. Use only the supplied evidence.
-3. Clearly distinguish database facts from policy statements.
-4. Include exact document citations where available.
-5. Do not invent citations.
-6. If evidence is insufficient, say so.
-7. Cite database records using their supplied SQL citations.
-8. Cite document claims using their supplied DOC citations.
-9. Never use a document citation to support a database fact.
-10. Distinguish the number of records from the number of unique entities.
-11. Do not infer the reason for an individual payout freeze unless the database or documents explicitly establish it.
-12. Distinguish between a documented policy trigger and the verified reason for a specific record's status.
-13. Preserve exact project names and their individual responsibilities from source documents.
-14. Count unique entities separately from database records.
-15. Use the programmatically supplied record counts exactly.
-    Never independently recalculate or modify those counts.
+Present database results in clean, readable tables or bullet points.
+Never expose raw Python dictionaries or JSON records in the natural-language answer.
+Use the supplied SQL evidence accurately.
 
 EVIDENCE:
 {context}
@@ -174,25 +154,25 @@ USER QUESTION:
         }
 
 
-if __name__ == "__main__":
+# if __name__ == "__main__":
 
-    pipeline = HybridPipeline()
+#     pipeline = HybridPipeline()
 
-    questions = [
-        "How many creators belong to each tier?",
+#     questions = [
+#         "How many creators belong to each tier?",
 
-        "What security requirements must object storage buckets enforce?",
+#         "What security requirements must object storage buckets enforce?",
 
-        "Which creators have frozen payouts and what policy governs payout freezes?"
-    ]
+#         "Which creators have frozen payouts and what policy governs payout freezes?"
+#     ]
 
-    for question in questions:
+#     for question in questions:
 
-        print("\n" + "=" * 70)
-        print("QUESTION:", question)
+#         print("\n" + "=" * 70)
+#         print("QUESTION:", question)
 
-        result = pipeline.ask(question)
+#         result = pipeline.ask(question)
 
-        print("ANSWER:", result["answer"])
-        print("SQL:", result["sql"])
-        print("DOCUMENTS:", result["documents"])
+#         print("ANSWER:", result["answer"])
+#         print("SQL:", result["sql"])
+#         print("DOCUMENTS:", result["documents"])
