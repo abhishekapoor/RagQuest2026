@@ -5,6 +5,7 @@ RagQuest is an AI-powered enterprise knowledge assistant that combines **semanti
 
 Built with FastAPI, React, ChromaDB, SQLite, Sentence Transformers, and Google Gemini, RagQuest provides evidence-grounded answers with source citations.
 
+---
 
 ## ✨ Features
 
@@ -19,10 +20,11 @@ Built with FastAPI, React, ChromaDB, SQLite, Sentence Transformers, and Google G
 - **REST API:** Exposes functionality through FastAPI endpoints.
 - **Interactive Frontend:** React-based interface for querying the knowledge base.
 
+---
 
 ## 🏗️ Architecture
 
-'
+```text
                   User
                    |
                    v
@@ -60,6 +62,7 @@ Built with FastAPI, React, ChromaDB, SQLite, Sentence Transformers, and Google G
                    |
                    v
               User Response
+```
 
 ---
 
@@ -82,6 +85,7 @@ Built with FastAPI, React, ChromaDB, SQLite, Sentence Transformers, and Google G
 
 ## 📁 Project Structure
 
+```text
 RagQuest2026/
 │
 ├── backend/
@@ -111,6 +115,11 @@ RagQuest2026/
 ├── requirements.txt
 ├── .env.example
 └── .gitignore
+```
+
+*Generated databases and datasets are kept outside the source-code repository.*
+
+---
 
 ## ⚙️ Installation and Setup
 
