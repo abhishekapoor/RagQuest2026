@@ -24,46 +24,7 @@ Built with FastAPI, React, ChromaDB, SQLite, Sentence Transformers, and Google G
 
 ## 🏗️ Architecture
 
-```text
-                  User
-                   |
-                   v
-             React Frontend
-                   |
-                   v
-              FastAPI API
-                   |
-                   v
-              Query Router
-                   |
-          +--------+--------+
-          |        |        |
-          v        v        v
-        VECTOR    SQL     HYBRID
-          |        |        |
-          v        v        v
-       ChromaDB  SQLite   Combined
-          |        |      Retrieval
-          v        v        |
-       Semantic  Structured|
-        Search    Search   |
-          |        |       |
-          +--------+-------+
-                   |
-                   v
-              Reranking
-                   |
-                   v
-             Google Gemini
-                   |
-                   v
-           Evidence-Based
-                Answer
-                   |
-                   v
-              User Response
-```
-
+<img width="3456" height="3370" alt="mermaid-diagram" src="https://github.com/user-attachments/assets/ef7c36e6-1684-4965-b7ba-7e647bd73b83" />
 ---
 
 ## 🛠️ Tech Stack
@@ -86,35 +47,31 @@ Built with FastAPI, React, ChromaDB, SQLite, Sentence Transformers, and Google G
 ## 📁 Project Structure
 
 ```text
-RagQuest2026/
-│
-├── backend/
-│   └── app/
-│       ├── ingestion/
-│       │   ├── document_extractor.py
-│       │   ├── email_extractor.py
-│       │   ├── log_extractor.py
-│       │   └── slack_extractor.py
-│       │
-│       ├── retrieval/
-│       │   ├── hybrid_pipeline.py
-│       │   ├── query_router.py
-│       │   ├── semantic_search.py
-│       │   ├── vector_store.py
-│       │   ├── reranker.py
-│       │   ├── rag_pipeline.py
-│       │   └── sql_search.py
-│       │
-│       ├── routes/
-│       └── main.py
-│
-├── frontend/
-│
-├── data/                 # Local demo dataset
-├── chroma_db/            # Local vector database
-├── requirements.txt
-├── .env.example
-└── .gitignore
+backend/
+└── app/
+    ├── ingestion/
+    │   ├── document_extractor.py
+    │   ├── email_extractor.py
+    │   ├── log_extractor.py
+    │   ├── slack_extractor.py
+    │   ├── ingest_documents.py
+    │   ├── ingest_emails.py
+    │   ├── ingest_logs.py
+    │   ├── ingest_slack.py
+    │   ├── database_inspection.py
+    │   └── embedding.py
+    │
+    ├── retrieval/
+    │   ├── hybrid_pipeline.py
+    │   ├── query_router.py
+    │   ├── semantic_search.py
+    │   ├── vector_store.py
+    │   ├── reranker.py
+    │   ├── rag_pipeline.py
+    │   └── sql_search.py
+    │
+    ├── routes/
+    └── main.py
 ```
 
 *Generated databases and datasets are kept outside the source-code repository.*
@@ -273,7 +230,3 @@ Rather than relying exclusively on vector search, RagQuest combines multiple ret
 **Abhishek Kapoor**
 
 GitHub: [@abhishekapoor](https://github.com/abhishekapoor)
-
----
-
-*RagQuest — Making enterprise knowledge searchable, contextual, and actionable.*
