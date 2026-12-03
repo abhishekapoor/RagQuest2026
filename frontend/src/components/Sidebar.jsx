@@ -5,8 +5,6 @@ import {
   BrainCircuit,
   MessageSquare,
   Plus,
-  Settings,
-  Database,
   Pencil,
   Trash2,
   Check,

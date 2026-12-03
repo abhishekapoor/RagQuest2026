@@ -87,33 +87,3 @@ def chunk_documents(documents, chunk_size=900, overlap=150):
             })
 
     return chunked_documents
-
-
-if __name__ == "__main__":
-    from app.ingestion.pdf_extractor import (
-        extract_pdf_pages,
-        DOCUMENTS_DIR
-    )
-
-    from pathlib import Path
-
-    pdf_path = next(DOCUMENTS_DIR.glob("*.pdf"))
-
-    pages = extract_pdf_pages(pdf_path)
-
-    chunks = chunk_documents(
-        pages,
-        chunk_size=900,
-        overlap=150
-    )
-
-    print("PDF:", pdf_path.name)
-    print("Extracted pages:", len(pages))
-    print("Generated chunks:", len(chunks))
-
-    for chunk in chunks[:3]:
-        print("\n" + "=" * 60)
-        print("METADATA:", chunk["metadata"])
-        print("TEXT LENGTH:", len(chunk["text"]))
-        print("TEXT:", chunk["text"][:300])
-

@@ -1,41 +1,21 @@
-
-import os
 import json
 
-from dotenv import load_dotenv
-from google import genai
-from google.genai import types
 import sqlglot
 from sqlglot import exp
 
-from app.retrieval.sql_search import (
-    get_connection,
-    execute_readonly_query
-)
+from app.config import logger
+from app.retrieval.llm_client import LLMUnavailableError, generate_text
+from app.retrieval.sql_search import execute_readonly_query, get_connection
 
 
-# Load environment variables
-load_dotenv()
-
-API_KEY = os.getenv("GEMINI_API_KEY")
-MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
-
-if not API_KEY:
-    raise ValueError("GEMINI_API_KEY not found in .env")
-
-client = genai.Client(api_key=API_KEY)
-
+class SQLGenerationError(RuntimeError):
+    """Raised when Text-to-SQL fails validation or execution."""
 
 
 def get_database_schema():
-    """
-    Dynamically extract database tables,
-    columns, primary keys and foreign keys.
-    """
-
+    """Dynamically extract database tables, columns, primary keys, and foreign keys."""
     connection = get_connection()
     cursor = connection.cursor()
-
     schema = {}
 
     try:
@@ -43,187 +23,41 @@ def get_database_schema():
             SELECT name
             FROM sqlite_master
             WHERE type = 'table'
-            AND name NOT LIKE 'sqlite_%'
+              AND name NOT LIKE 'sqlite_%'
             ORDER BY name
         """)
-
         tables = [row[0] for row in cursor.fetchall()]
 
         for table in tables:
-
-            # Get column information
-            cursor.execute(
-                f'PRAGMA table_info("{table}")'
-            )
-
-            column_rows = cursor.fetchall()
-
-            columns = []
-
-            for col in column_rows:
-                columns.append({
+            cursor.execute(f'PRAGMA table_info("{table}")')
+            columns = [
+                {
                     "column": col[1],
                     "type": col[2],
-                    "primary_key": bool(col[5])
-                })
+                    "primary_key": bool(col[5]),
+                }
+                for col in cursor.fetchall()
+            ]
 
-            # Get foreign-key information
-            cursor.execute(
-                f'PRAGMA foreign_key_list("{table}")'
-            )
-
-            fk_rows = cursor.fetchall()
-
-            foreign_keys = []
-
-            for fk in fk_rows:
-                foreign_keys.append({
+            cursor.execute(f'PRAGMA foreign_key_list("{table}")')
+            foreign_keys = [
+                {
                     "from": fk[3],
                     "to_table": fk[2],
-                    "to_column": fk[4]
-                })
+                    "to_column": fk[4],
+                }
+                for fk in cursor.fetchall()
+            ]
 
             schema[table] = {
                 "columns": columns,
-                "foreign_keys": foreign_keys
+                "foreign_keys": foreign_keys,
             }
-
     finally:
         connection.close()
 
     return schema
 
-
-
-def generate_sql(question):
-    """
-    Convert natural language into SQL using Gemini.
-    """
-
-    value_context = get_database_value_context()
-    schema = get_database_schema()
-
-    prompt = f"""
-You are an expert SQLite SQL query generator
-for Media Wave Interactive Pvt. Ltd.
-
-Your task is to convert the user's question
-into a valid SQLite SELECT query.
-
-DATABASE SCHEMA:
-{json.dumps(schema, indent=2)}
-
-ACTUAL DATABASE VALUES:
-{json.dumps(value_context, indent=2)}
-
-IMPORTANT RULES:
-
-1. Generate only SQLite-compatible SQL.
-2. Generate exactly one SELECT query.
-3. Never generate INSERT, UPDATE, DELETE,
-   DROP, ALTER, CREATE, PRAGMA or ATTACH.
-4. Use only tables and columns present in the schema.
-5. Use correct JOIN conditions.
-6. Use parameter-free SQL for this initial prototype.
-7. Do not invent missing columns or relationships.
-8. Monetary values are stored in INR.
-9. Timestamps are stored as UTC ISO-8601 strings.
-10. The reporting period is from
-    2026-07-01T00:00:00Z to 2026-11-25T23:59:59Z.
-11. For November 2026, use timestamps from
-    2026-11-01T00:00:00Z through
-    2026-11-25T23:59:59Z when relevant.
-12. Do not assume data exists outside its actual coverage.
-
-IMPORTANT:
-- SQL string comparisons must use the exact values stored in the database.
-- Never assume the capitalization of categorical values.
-- Do not invent status values.
-- Use LEFT JOIN when the question requires including entities
-  even when they have no matching records.
-- Use COALESCE for aggregate results that may be NULL.
-- Include every non-aggregated selected column in GROUP BY.
-
-USER QUESTION:
-{question}
-
-Return JSON only, in this exact format:
-
-{{
-    "sql": "SELECT ...",
-    "explanation": "Short explanation of the query"
-}}
-"""
-
-    response = client.models.generate_content(
-        model=MODEL,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            temperature=0.1,
-            response_mime_type="application/json"
-        )
-    )
-
-    if not response.text:
-        raise ValueError("Gemini returned an empty response")
-
-    result = json.loads(response.text)
-
-    sql = result.get("sql")
-
-    if not sql:
-        raise ValueError("Gemini did not generate SQL")
-
-    return {
-        "sql": sql.strip(),
-        "explanation": result.get("explanation", "")
-    }
-
-
-def validate_sql(sql):
-    """
-    Parse SQL and allow exactly one SELECT statement.
-    """
-
-    try:
-        statements = sqlglot.parse(sql, read="sqlite")
-
-        if len(statements) != 1 or statements[0] is None:
-            raise ValueError("Exactly one SQL statement is required")
-
-        parsed = statements[0]
-
-        if not isinstance(parsed, exp.Select):
-            raise ValueError("Only SELECT queries are permitted")
-
-        if parsed.find(exp.Into):
-            raise ValueError("SELECT INTO is not permitted")
-
-    except sqlglot.errors.ParseError as error:
-        raise ValueError(f"Invalid SQL syntax: {error}")
-
-    return True
-
-
-def ask_database(question):
-    """
-    Complete Text-to-SQL workflow.
-    """
-
-    generated = generate_sql(question)
-
-    sql = generated["sql"]
-
-    validate_sql(sql)
-
-    result = execute_readonly_query(sql)
-
-    return {
-        "question": question,
-        "sql": sql,
-        "explanation": generated["explanation"],
-        "result": result
-    }
 
 def get_database_value_context():
     categorical_columns = {
@@ -233,16 +67,12 @@ def get_database_value_context():
         "kyc_status",
         "role",
         "department",
-        "item_type"
+        "item_type",
     }
-
     context = {}
-
     conn = get_connection()
-
     try:
         cursor = conn.cursor()
-
         tables = cursor.execute("""
             SELECT name
             FROM sqlite_master
@@ -252,17 +82,11 @@ def get_database_value_context():
 
         for table_row in tables:
             table = table_row[0]
-
-            columns = cursor.execute(
-                f'PRAGMA table_info("{table}")'
-            ).fetchall()
-
+            columns = cursor.execute(f'PRAGMA table_info("{table}")').fetchall()
             for column in columns:
                 column_name = column[1]
-
                 if column_name.lower() not in categorical_columns:
                     continue
-
                 values = cursor.execute(
                     f'''
                     SELECT DISTINCT "{column_name}"
@@ -271,35 +95,113 @@ def get_database_value_context():
                     LIMIT 50
                     '''
                 ).fetchall()
-
-                context[f"{table}.{column_name}"] = [
-                    row[0] for row in values
-                ]
-
+                context[f"{table}.{column_name}"] = [row[0] for row in values]
         return context
-
     finally:
         conn.close()
 
 
-if __name__ == "__main__":
+def validate_sql(sql: str) -> bool:
+    """Parse SQL and allow exactly one SELECT statement."""
+    try:
+        statements = sqlglot.parse(sql, read="sqlite")
+        if len(statements) != 1 or statements[0] is None:
+            raise ValueError("Exactly one SQL statement is required")
 
-    question = """
-What is the total gross payout for each creator tier?
+        parsed = statements[0]
+        if not isinstance(parsed, exp.Select):
+            raise ValueError("Only SELECT queries are permitted")
+
+        if parsed.find(exp.Into):
+            raise ValueError("SELECT INTO is not permitted")
+    except sqlglot.errors.ParseError as error:
+        raise ValueError(f"Invalid SQL syntax: {error}") from error
+
+    return True
+
+
+def generate_sql(question: str, error_feedback: str | None = None) -> dict:
+    """Convert natural language into a read-only SQLite SELECT query using Gemini."""
+    value_context = get_database_value_context()
+    schema = get_database_schema()
+
+    feedback_block = (
+        f"\nPREVIOUS ATTEMPT ERROR (fix this):\n{error_feedback}\n"
+        if error_feedback
+        else ""
+    )
+
+    prompt = f"""
+You are an expert SQLite SQL query generator for Media Wave Interactive Pvt. Ltd.
+
+Convert the user's question into a single valid SQLite SELECT query.
+
+DATABASE SCHEMA:
+{json.dumps(schema, indent=2)}
+
+ACTUAL DATABASE VALUES:
+{json.dumps(value_context, indent=2)}
+
+RULES:
+1. Generate only SQLite-compatible SQL.
+2. Generate exactly one SELECT query.
+3. Never generate INSERT, UPDATE, DELETE, DROP, ALTER, CREATE, PRAGMA, or ATTACH.
+4. Use only tables and columns present in the schema.
+5. Use exact stored string values from ACTUAL DATABASE VALUES.
+6. Monetary values are stored in INR; timestamps are UTC ISO-8601 strings.
+7. Reporting period: 2026-07-01T00:00:00Z to 2026-11-25T23:59:59Z.
+8. Include primary keys (e.g., payout_id, creator_id, emp_id, txn_id, incident_id, strike_id, override_id, agency_id) in SELECT when listing entity rows so records can be cited.
+9. Use LEFT JOIN when entities with zero matching child rows should be included; use COALESCE on aggregates.
+{feedback_block}
+USER QUESTION:
+{question}
+
+Return JSON only:
+{{
+    "sql": "SELECT ...",
+    "explanation": "Short explanation of the query"
+}}
 """
 
-    response = ask_database(question)
+    text = generate_text(
+        prompt,
+        temperature=0.1,
+        response_mime_type="application/json",
+    )
+    result = json.loads(text)
+    sql = (result.get("sql") or "").strip()
+    if not sql:
+        raise ValueError("Gemini did not generate SQL")
 
-    print("\nUSER QUESTION:")
-    print(response["question"])
+    return {
+        "sql": sql,
+        "explanation": str(result.get("explanation", "")).strip(),
+    }
 
-    print("\nGENERATED SQL:")
-    print(response["sql"])
 
-    print("\nEXPLANATION:")
-    print(response["explanation"])
+def ask_database(question: str, max_attempts: int = 2) -> dict:
+    """Complete Text-to-SQL workflow with 1 error-feedback retry."""
+    last_error = None
+    error_feedback = None
 
-    print("\nDATABASE RESULT:")
+    for attempt in range(1, max_attempts + 1):
+        try:
+            generated = generate_sql(question, error_feedback=error_feedback)
+            sql = generated["sql"]
+            validate_sql(sql)
+            result = execute_readonly_query(sql)
+            logger.info("Executed SQL (attempt %d, rows=%d): %s", attempt, result["row_count"], sql)
+            return {
+                "question": question,
+                "sql": sql,
+                "explanation": generated["explanation"],
+                "result": result,
+            }
+        except LLMUnavailableError:
+            raise
+        except Exception as exc:
+            last_error = exc
+            error_feedback = str(exc)
+            logger.warning("SQL attempt %d failed: %s", attempt, exc)
 
-    for row in response["result"]["rows"]:
-        print(row)
+    raise SQLGenerationError(f"Could not execute valid SQL query: {last_error}") from last_error

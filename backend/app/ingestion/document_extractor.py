@@ -1,4 +1,3 @@
-
 from pathlib import Path
 from docx import Document
 
@@ -17,14 +16,11 @@ def extract_docx(file_path):
 
     for table_index, table in enumerate(doc.tables, start=1):
         rows = []
-
         for row in table.rows:
             cells = [cell.text.strip() for cell in row.cells]
             rows.append(" | ".join(cells))
 
-        sections.append(
-            f"Table {table_index}:\n" + "\n".join(rows)
-        )
+        sections.append(f"Table {table_index}:\n" + "\n".join(rows))
 
     return sections
 
@@ -43,25 +39,23 @@ def extract_document(file_path):
 
     if extension == ".docx":
         sections = extract_docx(file_path)
-
     elif extension in [".md", ".txt"]:
         sections = extract_text(file_path)
-
     else:
         raise ValueError(f"Unsupported file type: {extension}")
 
     documents = []
-
     for index, section in enumerate(sections):
         documents.append({
             "text": section,
             "metadata": {
                 "source_file": file_path.name,
                 "source_type": "document",
+                "file_ext": extension,
                 "section": f"section_{index + 1}",
                 "chunk_index": index,
-                "citation": f"[DOC: {file_path.name}#section_{index + 1}]"
-            }
+                "citation": f"[DOC: {file_path.name}#section_{index + 1}]",
+            },
         })
 
     return documents

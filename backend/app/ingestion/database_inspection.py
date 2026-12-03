@@ -193,7 +193,3 @@ def inspect_database():
 
     finally:
         connection.close()
-
-
-if __name__ == "__main__":
-    inspect_database()

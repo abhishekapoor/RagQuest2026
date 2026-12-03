@@ -1,70 +1,43 @@
-
 from sentence_transformers import CrossEncoder
+
+from app.config import RERANK_MODEL_NAME, logger
+
+_RERANKER_CACHE: dict[str, CrossEncoder] = {}
+
+
+def _load_cross_encoder(model_name: str) -> CrossEncoder:
+    if model_name in _RERANKER_CACHE:
+        return _RERANKER_CACHE[model_name]
+
+    try:
+        logger.info("Loading reranker model '%s' from local cache...", model_name)
+        model = CrossEncoder(model_name, local_files_only=True)
+    except Exception:
+        logger.info("Local cache miss; downloading reranker model '%s'...", model_name)
+        model = CrossEncoder(model_name, local_files_only=False)
+
+    _RERANKER_CACHE[model_name] = model
+    logger.info("Reranker model '%s' loaded.", model_name)
+    return model
 
 
 class DocumentReranker:
+    def __init__(self, model_name: str | None = None):
+        self.model_name = model_name or RERANK_MODEL_NAME
+        self.model = _load_cross_encoder(self.model_name)
 
-    def __init__(
-        self,
-        model_name="cross-encoder/ms-marco-MiniLM-L-6-v2"
-    ):
-        print("Loading reranker model...")
-
-        self.model = CrossEncoder(model_name)
-
-        print("Reranker model loaded!")
-
-    def rerank(self, query, documents, top_k=5):
-
+    def rerank(self, query: str, documents: list[dict], top_k: int | None = None) -> list[dict]:
         if not documents:
             return []
 
-        pairs = [
-            (query, doc["text"])
-            for doc in documents
-        ]
-
+        pairs = [(query, doc["text"]) for doc in documents]
         scores = self.model.predict(pairs)
 
         ranked_documents = []
-
         for doc, score in zip(documents, scores):
             result = doc.copy()
             result["rerank_score"] = float(score)
             ranked_documents.append(result)
 
-        ranked_documents.sort(
-            key=lambda x: x["rerank_score"],
-            reverse=True
-        )
-
-        return ranked_documents[:top_k]
-
-
-if __name__ == "__main__":
-
-    from app.retrieval.semantic_search import SemanticSearch
-
-    query = "What suspicious creator payouts did HDFC flag on November 17, 2026?"
-
-    search = SemanticSearch()
-
-    documents = search.search(
-        query,
-        top_k=10,
-        source_types=["email", "email_attachment"]
-    )
-
-    reranker = DocumentReranker()
-
-    results = reranker.rerank(
-        query,
-        documents,
-        top_k=5
-    )
-
-    for i, doc in enumerate(results, start=1):
-        print(f"\nRank: {i}")
-        print("Citation:", doc["metadata"].get("citation"))
-        print("Score:", doc["rerank_score"])
-        print("Text:", doc["text"][:400])
+        ranked_documents.sort(key=lambda x: x["rerank_score"], reverse=True)
+        return ranked_documents[:top_k] if top_k is not None else ranked_documents
