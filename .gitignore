@@ -17,10 +17,6 @@ chroma_db/
 *.sqlite
 *.sqlite3
 
-# Dataset and private files
-data/
-**/mwi_dataset/
-
 # Frontend
 node_modules/
 frontend/dist/
